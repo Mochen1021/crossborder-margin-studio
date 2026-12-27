@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MarginStudio · 跨境出海报价与利润决策沙盘</title>
+  <meta name="description" content="面向外贸B2B与跨境电商B2C的纯前端全链路报价、出口退税敏感性压力测试与选品决策工作台" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">M</div>
+        <div>
+          <div class="brand-title">
+            MarginStudio
+            <span class="badge badge-indigo">跨境报价与利润沙盘</span>
+          </div>
+          <div class="brand-sub">外贸 B2B · 跨境 B2C · 2026–2027 退税与汇率压力测试 · 纯本地零上传</div>
+        </div>
+      </div>
+
+      <div class="mode-switcher" role="tablist" aria-label="业务模式切换">
+        <button id="btnModeB2B" class="mode-btn active" data-mode="b2b" role="tab" aria-selected="true">
+          B2B 外贸大货报价
+        </button>
+        <button id="btnModeB2C" class="mode-btn" data-mode="b2c" role="tab" aria-selected="false">
+          B2C 跨境电商选品
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnExportExcel" class="btn btn-secondary" title="导出完整测算 Excel 或 CSV">
+          📊 导出 Excel
+        </button>
+        <button id="btnOpenQuotation" class="btn btn-primary" title="预览并打印英文正式报价单 PDF">
+          📄 生成英文报价单
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Scenario Preset Strip -->
+  <section class="preset-strip no-print" aria-label="一键体验山东/济南产业带案例">
+    <div class="container">
+      <div class="preset-strip-header">
+        <div class="preset-strip-label">
+          <span class="dot-live"></span>
+          <strong>不知道填什么？点下面 4 个真实产业带案例一键体验</strong>
+          <span class="demo-tag">公开口径模拟参数 · 所有数值均可自由修改</span>
+        </div>
+        <div id="presetHintText" class="preset-hint"></div>
+      </div>
+      <div id="presetCards" class="preset-grid"></div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="container workspace no-print">
+    <!-- Left Column: Interactive Input Controls -->
+    <aside class="panel panel-inputs" aria-label="成本与报价参数配置">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">成本与报价参数</h2>
+          <p class="panel-desc">点任意 <span class="help-dot-inline">?</span> 查看大白话解释，改数字右侧实时重算</p>
+        </div>
+        <button id="btnResetPreset" class="btn-link" title="恢复当前案例默认参数">重置参数</button>
+      </div>
+
+      <!-- Group 1: Product & Tax Rebate -->
+      <div class="form-section">
+        <div class="section-heading">
+          <span class="step-num">1</span>
+          <span>商品采购与出口退税（会计成本）</span>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field span-2">
+            <label for="inputProductName">商品名称</label>
+            <input id="inputProductName" type="text" placeholder="例如：重卡机油滤清器" />
+          </div>
+          <div class="field">
+            <label for="inputSkuCode">SKU / 型号</label>
+            <input id="inputSkuCode" type="text" placeholder="JN-FLT-2026" />
+          </div>
+          <div class="field">
+            <label for="inputQuantity">订单 / 备货数量 (件)</label>
+            <input id="inputQuantity" type="number" min="1" step="50" />
+          </div>
+        </div>
+
+        <div class="form-grid-2 mt-10">
+          <div class="field">
+            <label for="inputPurchasePrice">含税采购单价 (¥)</label>
+            <input id="inputPurchasePrice" type="number" min="0" step="1" />
+          </div>
+          <div class="field">
+            <label for="inputVatRate">
+              增值税率 (%)
+              <button type="button" class="help-dot" data-glossary="vatDiff">?</button>
+            </label>
+            <input id="inputVatRate" type="number" min="0" max="20" step="1" />
+          </div>
+        </div>
+
+        <div class="field mt-10">
+          <div class="label-row">
+            <label for="inputRebateRate">
+              出口退税率 (%)
+              <button type="button" class="help-dot" data-glossary="rebateRate">?</button>
+            </label>
+            <span id="rebateAmountBadge" class="mini-pill mini-pill-emerald">退税 ¥0.00/件</span>
+          </div>
+          <div class="quick-chips" id="rebateQuickChips">
+            <button type="button" class="chip" data-rebate="13">13% 常规</button>
+            <button type="button" class="chip" data-rebate="9">9% 退坡</button>
+            <button type="button" class="chip" data-rebate="6">6% 电池26年</button>
+            <button type="button" class="chip" data-rebate="0">0% 取消/无票</button>
+          </div>
+          <input id="inputRebateRate" type="number" min="0" max="17" step="0.5" class="mt-6" />
+        </div>
+
+        <div class="form-grid-2 mt-10">
+          <div class="field">
+            <label for="inputCurrency">报价币种</label>
+            <select id="inputCurrency">
+              <option value="USD">USD ($) 美元</option>
+              <option value="EUR">EUR (€) 欧元</option>
+              <option value="GBP">GBP (£) 英镑</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="inputFxRate">
+              参考汇率 (¥/外币)
+              <button type="button" class="help-dot" data-glossary="fxLossRate">?</button>
+            </label>
+            <input id="inputFxRate" type="number" min="1" max="20" step="0.05" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Group 2: Packaging & Logistics -->
+      <div class="form-section">
+        <div class="section-heading">
+          <span class="step-num">2</span>
+          <span>包装体积与跨境物流（防抛货陷阱）</span>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="inputUnitWeight">单件实重 (kg)</label>
+            <input id="inputUnitWeight" type="number" min="0.01" step="0.05" />
+          </div>
+          <div class="field">
+            <label for="inputVolDivisor">
+              抛重系数
+              <button type="button" class="help-dot" data-glossary="volumetricWeight">?</button>
+            </label>
+            <select id="inputVolDivisor">
+              <option value="5000">÷ 5000 (空派/国际快递)</option>
+              <option value="6000">÷ 6000 (海运/铁运专线)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-3 mt-10">
+          <div class="field">
+            <label for="inputLength">长 (cm)</label>
+            <input id="inputLength" type="number" min="1" step="1" />
+          </div>
+          <div class="field">
+            <label for="inputWidth">宽 (cm)</label>
+            <input id="inputWidth" type="number" min="1" step="1" />
+          </div>
+          <div class="field">
+            <label for="inputHeight">高 (cm)</label>
+            <input id="inputHeight" type="number" min="1" step="1" />
+          </div>
+        </div>
+
+        <!-- Volumetric weight status strip -->
+        <div id="weightStatusBox" class="weight-status-box mt-10">
+          <div class="weight-metrics">
+            <span>体积重: <strong id="valVolWeight">0.00 kg</strong></span>
+            <span>计费重: <strong id="valChargeWeight">0.00 kg</strong>
+              <button type="button" class="help-dot" data-glossary="chargeableWeight">?</button>
+            </span>
+            <span>总体积: <strong id="valTotalCbm">0.00 CBM</strong></span>
+          </div>
+          <div id="volTrapAlert" class="trap-alert hidden"></div>
+        </div>
+
+        <!-- B2B Logistics Fields -->
+        <div id="b2bLogisticsBlock" class="mt-12">
+          <div class="field">
+            <label>
+              国际贸易术语 (Incoterms 2020)
+              <button type="button" class="help-dot" data-glossary="FOB">?</button>
+            </label>
+            <div class="incoterm-pills" id="incotermPills">
+              <button type="button" class="pill-opt" data-incoterm="EXW">EXW 出厂</button>
+              <button type="button" class="pill-opt" data-incoterm="FOB">FOB 离岸</button>
+              <button type="button" class="pill-opt" data-incoterm="CIF">CIF 到港</button>
+              <button type="button" class="pill-opt" data-incoterm="DDP">DDP 包税门到门</button>
+            </div>
+            <div id="incotermExplain" class="field-hint mt-6"></div>
+          </div>
+
+          <div class="form-grid-2 mt-10">
+            <div class="field">
+              <label for="inputShippingMethod">
+                国际头程方式
+                <button type="button" class="help-dot" data-glossary="rail_qilu">?</button>
+              </label>
+              <select id="inputShippingMethod">
+                <option value="sea_fcl">海运整柜 FCL (约38天)</option>
+                <option value="sea_lcl">海运拼箱 LCL (约35天)</option>
+                <option value="rail_qilu">齐鲁号中欧班列 (约18天)</option>
+                <option value="air">国际空运/空派 (约7天)</option>
+              </select>
+            </div>
+            <div class="field" id="fieldIntlFreightKg">
+              <label for="inputIntlFreightKg">头程单价 (¥/kg)</label>
+              <input id="inputIntlFreightKg" type="number" min="0" step="0.5" />
+            </div>
+            <div class="field hidden" id="fieldContainerFreight">
+              <label for="inputContainerFreight">整柜总海运费 (¥/柜)</label>
+              <input id="inputContainerFreight" type="number" min="0" step="500" />
+            </div>
+          </div>
+
+          <div class="form-grid-2 mt-10">
+            <div class="field">
+              <label for="inputDomesticFreight">国内集港/报关杂费 (整批 ¥)</label>
+              <input id="inputDomesticFreight" type="number" min="0" step="100" />
+            </div>
+            <div class="field">
+              <label for="inputDestDutyB2B">目的国关税率 (% · DDP 计入)</label>
+              <input id="inputDestDutyB2B" type="number" min="0" max="60" step="0.5" />
+            </div>
+          </div>
+
+          <div class="form-grid-2 mt-10">
+            <div class="field">
+              <label for="inputDestClearance">目的港清关派送 (整批 ¥ · DDP)</label>
+              <input id="inputDestClearance" type="number" min="0" step="100" />
+            </div>
+            <div class="field">
+              <label for="inputInsuranceRate">海运保险率 (% · CIF/DDP)</label>
+              <input id="inputInsuranceRate" type="number" min="0" max="5" step="0.05" />
+            </div>
+          </div>
+        </div>
+
+        <!-- B2C Logistics & Platform Fields -->
+        <div id="b2cLogisticsBlock" class="mt-12 hidden">
+          <div class="field">
+            <label>跨境销售渠道预设</label>
+            <div class="incoterm-pills" id="platformPills">
+              <button type="button" class="pill-opt" data-platform="amazon">Amazon FBA</button>
+              <button type="button" class="pill-opt" data-platform="tiktok">TikTok Shop</button>
+              <button type="button" class="pill-opt" data-platform="dtc">Shopify 独立站</button>
+            </div>
+          </div>
+
+          <div class="form-grid-2 mt-10">
+            <div class="field">
+              <label for="inputFirstLegKg">跨境头程单价 (¥/kg)</label>
+              <input id="inputFirstLegKg" type="number" min="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="inputLastMile">尾程派送 / FBA 费 (外币/件)</label>
+              <input id="inputLastMile" type="number" min="0" step="0.2" />
+            </div>
+          </div>
+
+          <div class="form-grid-2 mt-10">
+            <div class="field">
+              <label for="inputPlatformComm">平台佣金率 (%)</label>
+              <input id="inputPlatformComm" type="number" min="0" max="40" step="0.5" />
+            </div>
+            <div class="field">
+              <label for="inputCreatorComm">
+                达人分润佣金 (%)
+                <button type="button" class="help-dot" data-glossary="creatorCommission">?</button>
+              </label>
+              <input id="inputCreatorComm" type="number" min="0" max="40" step="1" />
+            </div>
+          </div>
+
+          <div class="form-grid-3 mt-10">
+            <div class="field">
+              <label for="inputAdCost">
+                广告费率 (%)
+                <button type="button" class="help-dot" data-glossary="tacos">?</button>
+              </label>
+              <input id="inputAdCost" type="number" min="0" max="60" step="1" />
+            </div>
+            <div class="field">
+              <label for="inputReturnLoss">退货损耗 (%)</label>
+              <input id="inputReturnLoss" type="number" min="0" max="40" step="0.5" />
+            </div>
+            <div class="field">
+              <label for="inputDestDutyB2C">目的国关税 (%)</label>
+              <input id="inputDestDutyB2C" type="number" min="0" max="50" step="0.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Group 3: Pricing & Target Margin -->
+      <div class="form-section form-section-highlight">
+        <div class="section-heading">
+          <span class="step-num">3</span>
+          <span>定价决策与目标毛利反推</span>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="inputSellingPrice">当前报价 / 售价 (<span class="currency-code">USD</span>/件)</label>
+            <input id="inputSellingPrice" type="number" min="0.1" step="0.5" class="input-price-lg" />
+          </div>
+          <div class="field">
+            <label for="inputFxLoss">
+              结汇/收款汇损 (%)
+              <button type="button" class="help-dot" data-glossary="fxLossRate">?</button>
+            </label>
+            <input id="inputFxLoss" type="number" min="0" max="10" step="0.1" />
+          </div>
+        </div>
+
+        <div class="field mt-12">
+          <div class="label-row">
+            <label for="sliderTargetMargin">按目标净毛利率反推建议价：<strong id="valTargetMargin">20%</strong></label>
+            <button id="btnApplySuggested" type="button" class="btn-chip-primary">一键套用建议价</button>
+          </div>
+          <input id="sliderTargetMargin" type="range" min="5" max="45" step="1" value="20" class="range-slider" />
+          <div class="suggested-strip">
+            <span>建议报价：<strong id="valSuggestedInline">--</strong></span>
+            <span>保本底价：<strong id="valBreakEvenInline">--</strong>
+              <button type="button" class="help-dot" data-glossary="breakEvenPrice">?</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-12">
+          <button id="btnAddToPk" type="button" class="btn btn-outline-full">
+            ➕ 将当前方案加入「多 SKU 选品 PK 对比」
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Column: KPIs, Plain-Chinese Verdict & Interactive Charts -->
+    <section class="panel-dashboard" aria-label="实时利润分析与可视化驾驶舱">
+      <!-- KPI Cards Row -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">
+            当前报价 / 盈亏底价
+            <button type="button" class="help-dot" data-glossary="breakEvenPrice">?</button>
+          </div>
+          <div class="kpi-value" id="kpiPriceMain">--</div>
+          <div class="kpi-sub" id="kpiPriceSub">保本底价 --</div>
+        </div>
+
+        <div class="kpi-card" id="kpiProfitCard">
+          <div class="kpi-label">单件净利润 / 净毛利率</div>
+          <div class="kpi-value" id="kpiProfitMain">--</div>
+          <div class="kpi-sub" id="kpiProfitSub">--</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">
+            整单预计净利 / ROI
+            <button type="button" class="help-dot" data-glossary="roi">?</button>
+          </div>
+          <div class="kpi-value" id="kpiBatchMain">--</div>
+          <div class="kpi-sub" id="kpiBatchSub">--</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label" id="kpiSpecialLabel">
+            出口退税 / 征退税差
+            <button type="button" class="help-dot" id="kpiSpecialHelp" data-glossary="rebateRate">?</button>
+          </div>
+          <div class="kpi-value" id="kpiSpecialMain">--</div>
+          <div class="kpi-sub" id="kpiSpecialSub">--</div>
+        </div>
+      </div>
+
+      <!-- Plain-Chinese Verdict Card -->
+      <div id="verdictCard" class="verdict-card">
+        <div class="verdict-top">
+          <span id="verdictBadge" class="verdict-badge">健康</span>
+          <h3 id="verdictHeadline" class="verdict-headline">正在计算业务诊断结论...</h3>
+        </div>
+        <ul id="verdictBullets" class="verdict-bullets"></ul>
+        <div id="verdictAction" class="verdict-action"></div>
+      </div>
+
+      <!-- Analysis Tabs Card -->
+      <div class="panel panel-tabs">
+        <div class="tabs-bar" role="tablist">
+          <button class="tab-btn active" data-tab="waterfall" role="tab">1. 利润瀑布拆解</button>
+          <button class="tab-btn" data-tab="sensitivity" role="tab">2. 退税/汇率压力测试</button>
+          <button class="tab-btn" data-tab="shipping" role="tab">3. 物流方案对比</button>
+          <button class="tab-btn" data-tab="pk" role="tab">
+            4. 选品 PK 与放弃原因 <span id="pkCountBadge" class="tab-count">2</span>
+          </button>
+          <button class="tab-btn" data-tab="emails" role="tab">5. 英文报价与调价邮件</button>
+        </div>
+
+        <!-- Tab 1: Waterfall & Cost Donut -->
+        <div id="tab-waterfall" class="tab-pane active">
+          <div class="chart-two-col">
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <div>
+                  <h4>单件利润瀑布图 (P&amp;L Waterfall)</h4>
+                  <p>看清每一块钱售价是怎么流向采购、退税、物流、平台费与最终净利润的</p>
+                </div>
+              </div>
+              <div id="chartWaterfall" class="chart-box"></div>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <div>
+                  <h4>单件总成本占比拆解</h4>
+                  <p>一眼识别谁是吞噬利润的头号“成本刺客”</p>
+                </div>
+              </div>
+              <div id="chartDonut" class="chart-box"></div>
+            </div>
+          </div>
+
+          <!-- Transparent Formula Audit Table -->
+          <div class="formula-box mt-16">
+            <div class="formula-box-head">
+              <h4>🧮 财务与关务核算明细底稿</h4>
+              <span class="mini-pill">全部按人民币单件折算 · 精确勾稽</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="auditTable">
+                <thead>
+                  <tr>
+                    <th>核算科目</th>
+                    <th>计算口径 / 公式说明</th>
+                    <th class="num">单件金额 (¥)</th>
+                    <th class="num">占售价比</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Sensitivity Heatmap & Tornado -->
+        <div id="tab-sensitivity" class="tab-pane">
+          <div class="sensitivity-toolbar">
+            <div>
+              <h4>二维压力测试矩阵（汇率波动 × 政策/成本冲击）</h4>
+              <p>提前算清：如果退税取消、广告暴涨或人民币升值 6%，这单还能不能保本？</p>
+            </div>
+            <div class="seg-group" id="heatmapDimGroup">
+              <button type="button" class="seg-btn active" data-dim="rebate">纵轴：出口退税率</button>
+              <button type="button" class="seg-btn" data-dim="freight">纵轴：头程运费涨幅</button>
+              <button type="button" class="seg-btn" data-dim="duty">纵轴：目的国关税</button>
+              <button type="button" class="seg-btn" data-dim="acos">纵轴：广告/佣金波动</button>
+            </div>
+          </div>
+
+          <div id="chartHeatmap" class="heatmap-container mt-12"></div>
+
+          <div class="chart-card mt-16">
+            <div class="chart-card-head">
+              <div>
+                <h4>单因素敏感性龙卷风图 (Tornado Chart)</h4>
+                <p>从上到下按“对单件净利润的影响幅度”排序，条越长说明越需要优先盯紧和风控</p>
+              </div>
+            </div>
+            <div id="chartTornado" class="chart-box chart-box-sm"></div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Shipping Route Comparison -->
+        <div id="tab-shipping" class="tab-pane">
+          <div class="chart-card">
+            <div class="chart-card-head">
+              <div>
+                <h4>海运整柜 / 拼箱 / 齐鲁号中欧班列 / 空派 四通道横评</h4>
+                <p>对比不同物流方式的头程成本、净毛利率与在途天数（资金周转效率）</p>
+              </div>
+            </div>
+            <div id="chartShipping" class="chart-box chart-box-sm"></div>
+          </div>
+
+          <div class="table-wrap mt-16">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>物流通道</th>
+                  <th class="num">参考在途时效</th>
+                  <th class="num">单件头程运费 (¥)</th>
+                  <th class="num">单件净利润 (¥)</th>
+                  <th class="num">净毛利率</th>
+                  <th class="num">整批净利 (¥)</th>
+                  <th>业务建议</th>
+                </tr>
+              </thead>
+              <tbody id="shippingTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 4: Multi-SKU PK & Decision Log -->
+        <div id="tab-pk" class="tab-pane">
+          <div class="pk-header-row">
+            <div>
+              <h4>多 SKU 选品 PK 对比表 &amp; 「暂不选它」决策日志</h4>
+              <p>预置了一组典型选品对照案例：<strong>进价更低但体积大的抛货反而亏损</strong>。你也可以把左侧任意测算加入对比并编辑决策理由。</p>
+            </div>
+            <div class="pk-actions">
+              <button id="btnAddCurrentPk" type="button" class="btn btn-primary btn-sm">➕ 收录当前测算</button>
+              <button id="btnResetPk" type="button" class="btn btn-ghost btn-sm">恢复示例 PK</button>
+            </div>
+          </div>
+
+          <div class="table-wrap mt-12">
+            <table class="data-table pk-table">
+              <thead>
+                <tr>
+                  <th>商品 / 模式</th>
+                  <th class="num">采购价 (¥)</th>
+                  <th class="num">实重 / 计费重</th>
+                  <th class="num">售价</th>
+                  <th class="num">单件净利 (¥)</th>
+                  <th class="num">净毛利率</th>
+                  <th>结论</th>
+                  <th>入选 / 暂不选它原因（可直接编辑）</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="pkTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 5: Business Emails & Quotation -->
+        <div id="tab-emails" class="tab-pane">
+          <div class="email-intro">
+            <div>
+              <h4>商务沟通工作台（基于当前实算价格与保本底价自动生成）</h4>
+              <p>纯本地离线可用：内置 3 封外贸高频英文邮件模板，并附中文大意解读，一键复制即可用于客户沟通。</p>
+            </div>
+            <button id="btnOpenQuotation2" type="button" class="btn btn-primary btn-sm">📄 预览/打印英文正式报价单</button>
+          </div>
+          <div id="emailCardsContainer" class="email-grid mt-12"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer no-print">
+    <div class="container footer-inner">
+      <div>
+        <strong>CrossBorder Margin Studio</strong> · 跨境贸易报价与成本利润分析工作台
+      </div>
+      <div>
+        所有预设案例均为公开口径模拟数据 · 纯浏览器本地计算，不上传任何商业单价与隐私数据
+      </div>
+    </div>
+  </footer>
+
+  <!-- Glossary Popover Tooltip -->
+  <div id="glossaryPopover" class="glossary-popover hidden" role="tooltip">
+    <div class="glossary-pop-title" id="glossaryPopTitle"></div>
+    <div class="glossary-pop-body" id="glossaryPopBody"></div>
+  </div>
+
+  <!-- Formal English Quotation Print Modal -->
+  <div id="quotationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="quotationModalTitle">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-head no-print">
+        <h3 id="quotationModalTitle">英文正式报价单预览 (Proforma Quotation)</h3>
+        <div class="modal-head-actions">
+          <button id="btnPrintQuotation" class="btn btn-primary btn-sm">🖨️ 打印 / 另存为 PDF</button>
+          <button class="btn btn-ghost btn-sm" data-close-modal="quotationModal">关闭</button>
+        </div>
+      </div>
+      <div id="quotationContent" class="modal-body quotation-paper"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Optional CDN Libraries (graceful offline fallback built into charts.js & exportTools.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+
+  <!-- App Modules (classic scripts for 100% file:// + GitHub Pages compatibility) -->
+  <script src="js/presets.js" defer></script>
+  <script src="js/calcEngine.js" defer></script>
+  <script src="js/charts.js" defer></script>
+  <script src="js/exportTools.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
