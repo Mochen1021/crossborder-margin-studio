@@ -68,8 +68,8 @@
         var PRESETS = [
             {
                 id: 'jinan_autoparts_b2b',
-                name: '🚛 济南汽配 · 重卡机油滤清器',
-                label: '🚛 济南汽配 · 重卡机油滤清器（B2B · 出口欧洲 · FOB/齐鲁号中欧班列演示）',
+                name: '济南汽配 · 重卡机油滤清器',
+                label: '济南汽配 · 重卡机油滤清器（B2B · 出口欧洲 · 中欧班列）',
                 subtitle: 'B2B · 出口欧洲 · FOB/齐鲁号中欧班列演示',
                 dataLabel: DEMO_LABEL,
                 mode: 'b2b',
@@ -123,8 +123,8 @@
             },
             {
                 id: 'jinan_laser_b2b',
-                name: '⚡ 高新区激光设备 · 光纤切割喷嘴套装',
-                label: '⚡ 高新区激光设备 · 光纤切割喷嘴套装（B2B · 东南亚 RCEP · DDP 演示）',
+                name: '高新区激光设备 · 光纤切割喷嘴',
+                label: '高新区激光设备 · 光纤切割喷嘴（B2B · 东南亚 RCEP · DDP）',
                 subtitle: 'B2B · 东南亚 RCEP · DDP 演示',
                 dataLabel: DEMO_LABEL,
                 mode: 'b2b',
@@ -178,8 +178,8 @@
             },
             {
                 id: 'sd_battery_rebate_b2b',
-                name: '🔋 储能电池模组 · 2026-2027 退税退坡压力测试',
-                label: '🔋 储能电池模组 · 2026-2027 退税退坡压力测试（B2B · FOB 演示）',
+                name: '储能电池模组 · 退税退坡测算',
+                label: '储能电池模组 · 2026-2027 退税退坡测算（B2B · FOB）',
                 subtitle: 'B2B · FOB 演示',
                 dataLabel: DEMO_LABEL,
                 mode: 'b2b',
@@ -233,8 +233,8 @@
             },
             {
                 id: 'luzhong_home_b2c',
-                name: '🧺 鲁中实木桌面收纳盒 · TikTok/Amazon 抛货陷阱',
-                label: '🧺 鲁中实木桌面收纳盒 · TikTok/Amazon 抛货陷阱（B2C 美区演示）',
+                name: '鲁中实木收纳盒 · B2C 美区选品',
+                label: '鲁中实木收纳盒 · TikTok/Amazon 抛货测算（B2C 美区）',
                 subtitle: 'B2C 美区演示',
                 dataLabel: DEMO_LABEL,
                 mode: 'b2c',

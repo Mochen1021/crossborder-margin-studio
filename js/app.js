@@ -3,11 +3,18 @@
 
   var PK_STORAGE_KEY = 'margin_studio_pk_items_v1';
 
+  var INCOTERM_ORDER = ['EXW', 'FOB', 'CIF', 'DDP'];
+
   var INCOTERM_DESC = {
-    EXW: 'EXW 出厂价：卖方只在工厂交货，不承担国内港杂、海运、保险与目的国关税。',
-    FOB: 'FOB 离岸价：卖方承担国内集港、拖车与出口报关费；海运与保险由买方承担。',
-    CIF: 'CIF 到港价：卖方承担至目的港的国际运费与海运保险（按 110% 投保）；目的港清关关税由买方承担。',
-    DDP: 'DDP 完税后交货：卖方包揽海运/空运、保险、目的国清关、进口关税及尾程派送。'
+    EXW: '卖方仅承担工厂备货；国内港杂、头程、保险与目的国关税均由买方承担。',
+    FOB: '卖方承担至装运港的国内拖车与报关杂费；国际海运及保险由买方承担。',
+    CIF: '卖方承担至目的港的国际运费与海运保险（按 110% 投保）；清关关税归买方。',
+    DDP: '卖方承担国际运输、保险、目的国清关、进口关税及尾程派送。'
+  };
+
+  var PRESET_SPECIAL_TAG = {
+    sd_battery_rebate_b2b: '退税退坡',
+    luzhong_home_b2c: '抛货'
   };
 
   var state = {
@@ -71,7 +78,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       el.toast.classList.add('hidden');
-    }, 2600);
+    }, 2400);
   }
 
   function cacheDom() {
@@ -83,7 +90,6 @@
       btnOpenQuotation2: $('btnOpenQuotation2'),
       btnResetPreset: $('btnResetPreset'),
       presetCards: $('presetCards'),
-      presetHintText: $('presetHintText'),
 
       inputProductName: $('inputProductName'),
       inputSkuCode: $('inputSkuCode'),
@@ -101,9 +107,13 @@
       inputLength: $('inputLength'),
       inputWidth: $('inputWidth'),
       inputHeight: $('inputHeight'),
+      valActualWeight: $('valActualWeight'),
       valVolWeight: $('valVolWeight'),
       valChargeWeight: $('valChargeWeight'),
       valTotalCbm: $('valTotalCbm'),
+      barActualWeight: $('barActualWeight'),
+      barVolWeight: $('barVolWeight'),
+      volTrapTag: $('volTrapTag'),
       volTrapAlert: $('volTrapAlert'),
 
       b2bLogisticsBlock: $('b2bLogisticsBlock'),
@@ -138,9 +148,9 @@
       valBreakEvenInline: $('valBreakEvenInline'),
       btnAddToPk: $('btnAddToPk'),
 
+      heroMarginBig: $('heroMarginBig'),
       kpiPriceMain: $('kpiPriceMain'),
       kpiPriceSub: $('kpiPriceSub'),
-      kpiProfitCard: $('kpiProfitCard'),
       kpiProfitMain: $('kpiProfitMain'),
       kpiProfitSub: $('kpiProfitSub'),
       kpiBatchMain: $('kpiBatchMain'),
@@ -148,12 +158,10 @@
       kpiSpecialLabel: $('kpiSpecialLabel'),
       kpiSpecialMain: $('kpiSpecialMain'),
       kpiSpecialSub: $('kpiSpecialSub'),
-
-      verdictCard: $('verdictCard'),
       verdictBadge: $('verdictBadge'),
       verdictHeadline: $('verdictHeadline'),
-      verdictBullets: $('verdictBullets'),
       verdictAction: $('verdictAction'),
+      balanceIndicator: $('balanceIndicator'),
 
       chartWaterfall: $('chartWaterfall'),
       chartDonut: $('chartDonut'),
@@ -192,13 +200,9 @@
       var raw = window.localStorage.getItem(PK_STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch (e) {
-      // ignore storage errors on restricted browsers
-    }
+    } catch (e) {}
     return window.MarginStudio.Presets.INITIAL_PK_ITEMS.map(function (item) {
       return Object.assign({}, item, { productName: item.name || item.productName });
     });
@@ -207,19 +211,18 @@
   function savePkItems() {
     try {
       window.localStorage.setItem(PK_STORAGE_KEY, JSON.stringify(state.pkItems));
-    } catch (e) {
-      // ignore
-    }
+    } catch (e) {}
   }
 
   function renderPresetCards() {
     var presets = window.MarginStudio.Presets.PRESETS;
     el.presetCards.innerHTML = presets.map(function (p) {
       var activeCls = p.id === state.activePresetId ? ' active' : '';
+      var special = PRESET_SPECIAL_TAG[p.id];
+      var tagHtml = special ? '<span class="scenario-tag-special">' + escapeHtml(special) + '</span>' : '';
       return (
-        '<button type="button" class="preset-card' + activeCls + '" data-preset-id="' + escapeHtml(p.id) + '">' +
-          '<div class="preset-card-title">' + escapeHtml(p.name) + '</div>' +
-          '<div class="preset-card-tag">' + escapeHtml(p.storyTag || p.subtitle) + '</div>' +
+        '<button type="button" class="scenario-tab' + activeCls + '" data-preset-id="' + escapeHtml(p.id) + '">' +
+          escapeHtml(p.name) + tagHtml +
         '</button>'
       );
     }).join('');
@@ -232,20 +235,27 @@
     state.input = clonePreset(found);
     state.heatmapDimension = found.mode === 'b2c' ? 'acos' : 'rebate';
 
-    if (el.presetHintText) {
-      el.presetHintText.textContent = '💡 ' + (found.highlightNote || '');
-    }
-
     syncFormFromState();
     renderPresetCards();
     recalcAndRender();
   }
 
+  function updateIncotermChainVisual(term) {
+    var idx = INCOTERM_ORDER.indexOf(term);
+    if (idx < 0) idx = 1;
+    el.incotermPills.querySelectorAll('.chain-node').forEach(function (btn) {
+      var t = btn.getAttribute('data-incoterm');
+      var tIdx = INCOTERM_ORDER.indexOf(t);
+      btn.classList.toggle('covered', tIdx <= idx);
+      btn.classList.toggle('active', t === term);
+    });
+    el.incotermExplain.textContent = INCOTERM_DESC[term] || '';
+  }
+
   function syncFormFromState() {
     var d = state.input;
-
-    // Mode toggle buttons
     var isB2C = d.mode === 'b2c';
+
     el.btnModeB2B.classList.toggle('active', !isB2C);
     el.btnModeB2B.setAttribute('aria-selected', String(!isB2C));
     el.btnModeB2C.classList.toggle('active', isB2C);
@@ -253,7 +263,6 @@
     el.b2bLogisticsBlock.classList.toggle('hidden', isB2C);
     el.b2cLogisticsBlock.classList.toggle('hidden', !isB2C);
 
-    // Basic fields
     el.inputProductName.value = d.productName || '';
     el.inputSkuCode.value = d.skuCode || '';
     el.inputQuantity.value = d.quantity;
@@ -263,29 +272,22 @@
     el.inputCurrency.value = d.currency || 'USD';
     el.inputFxRate.value = d.fxRate;
 
-    // Update currency code spans
     document.querySelectorAll('.currency-code').forEach(function (node) {
       node.textContent = d.currency || 'USD';
     });
 
-    // Rebate quick chips active state
     var rebatePct = Math.round(d.rebateRate * 1000) / 10;
-    el.rebateQuickChips.querySelectorAll('.chip').forEach(function (btn) {
+    el.rebateQuickChips.querySelectorAll('.seg-chip').forEach(function (btn) {
       btn.classList.toggle('active', Number(btn.getAttribute('data-rebate')) === rebatePct);
     });
 
-    // Weight & dimensions
     el.inputUnitWeight.value = d.unitWeightKg;
     el.inputVolDivisor.value = String(d.volumetricDivisor || 5000);
     el.inputLength.value = d.lengthCm;
     el.inputWidth.value = d.widthCm;
     el.inputHeight.value = d.heightCm;
 
-    // B2B fields
-    el.incotermPills.querySelectorAll('.pill-opt').forEach(function (btn) {
-      btn.classList.toggle('active', btn.getAttribute('data-incoterm') === d.incoterm);
-    });
-    el.incotermExplain.textContent = INCOTERM_DESC[d.incoterm] || '';
+    updateIncotermChainVisual(d.incoterm || 'FOB');
     el.inputShippingMethod.value = d.shippingMethod || 'sea_lcl';
     var isFcl = d.shippingMethod === 'sea_fcl';
     el.fieldContainerFreight.classList.toggle('hidden', !isFcl);
@@ -297,8 +299,7 @@
     el.inputDestClearance.value = d.destClearanceRmb;
     el.inputInsuranceRate.value = Number((d.insuranceRate * 100).toFixed(3));
 
-    // B2C fields
-    el.platformPills.querySelectorAll('.pill-opt').forEach(function (btn) {
+    el.platformPills.querySelectorAll('.seg-chip').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-platform') === d.platform);
     });
     el.inputFirstLegKg.value = d.firstLegPerKgRmb;
@@ -309,15 +310,13 @@
     el.inputReturnLoss.value = Number((d.returnLossRate * 100).toFixed(2));
     el.inputDestDutyB2C.value = Number((d.destDutyRate * 100).toFixed(2));
 
-    // Pricing
     el.inputSellingPrice.value = d.sellingPriceForeign;
     el.inputFxLoss.value = Number((d.fxLossRate * 100).toFixed(2));
     var targetPct = Math.round((d.targetMarginRate || 0.2) * 100);
     el.sliderTargetMargin.value = Math.max(5, Math.min(45, targetPct));
     el.valTargetMargin.textContent = targetPct + '%';
 
-    // Heatmap seg buttons
-    el.heatmapDimGroup.querySelectorAll('.seg-btn').forEach(function (btn) {
+    el.heatmapDimGroup.querySelectorAll('.seg-chip').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-dim') === state.heatmapDimension);
     });
   }
@@ -370,9 +369,8 @@
     d.fxLossRate = Math.max(0, readInputNumber(el.inputFxLoss, 0)) / 100;
     d.targetMarginRate = (parseFloat(el.sliderTargetMargin.value) || 20) / 100;
 
-    // Sync minor visual chips
     var rebatePct = Math.round(d.rebateRate * 1000) / 10;
-    el.rebateQuickChips.querySelectorAll('.chip').forEach(function (btn) {
+    el.rebateQuickChips.querySelectorAll('.seg-chip').forEach(function (btn) {
       btn.classList.toggle('active', Number(btn.getAttribute('data-rebate')) === rebatePct);
     });
     el.valTargetMargin.textContent = Math.round(d.targetMarginRate * 100) + '%';
@@ -384,82 +382,106 @@
     });
   }
 
+  function buildSituationCopy(d, r) {
+    var priceStr = fmtForeign(d.sellingPriceForeign, d.currency);
+    var beStr = r.breakEvenForeign !== null ? fmtForeign(r.breakEvenForeign, d.currency) : '无法保本';
+    var topSlice = (r.costBreakdown || []).slice().sort(function (a, b) { return b.value - a.value; })[0];
+    var topCostNote = topSlice
+      ? ('最大成本项为' + topSlice.label + '（' + fmtRmb(topSlice.value) + '，占总成本 ' + fmtPct(topSlice.shareRate, 0) + '）。')
+      : '';
+
+    var headline;
+    var action;
+    if (r.netProfitRmb < 0) {
+      headline = '按当前 ' + priceStr + ' 报价每件倒亏 ' + fmtRmb(Math.abs(r.netProfitRmb)) + '，低于保本底价 ' + beStr + '。';
+      if (r.isVolumetricTrap) {
+        action = '主因包装体积重达实重 ' + r.volumetricRatio.toFixed(1) + ' 倍导致头程过高；优先改折叠/压缩包装，或提价至 ' +
+          (r.suggestedPriceForeign !== null ? fmtForeign(r.suggestedPriceForeign, d.currency) : beStr) + ' 以上。';
+      } else {
+        action = topCostNote + (r.suggestedPriceForeign !== null
+          ? ' 若按目标净利率 ' + fmtPct(d.targetMarginRate, 0) + ' 核价，需提价至 ' + fmtForeign(r.suggestedPriceForeign, d.currency) + '。'
+          : ' 当前比例费率合计过高，须先压缩佣金或广告占比。');
+      }
+    } else if (r.healthLevel === 'warning') {
+      headline = '按 ' + priceStr + ' 报价单件净赚 ' + fmtRmb(r.netProfitRmb) + '，安全垫偏薄（距保本价仅差 ' +
+        (r.breakEvenForeign !== null ? fmtForeign(d.sellingPriceForeign - r.breakEvenForeign, d.currency) : '--') + '）。';
+      action = topCostNote + (d.rebateRate > 0
+        ? ' 若出口退税归零，单件利润将减少 ' + fmtRmb(r.taxRebateRmb) + '，建议提前预留调价条款。'
+        : ' 建议优化头程通道或小幅提价以对冲汇率波动。');
+    } else {
+      headline = '按 ' + priceStr + ' 报价每件净赚 ' + fmtRmb(r.netProfitRmb) + '，整单 ' + d.quantity.toLocaleString('zh-CN') + ' 件预计净利 ' + fmtRmb(r.totalProfitRmb) + '。';
+      action = topCostNote + (d.rebateRate > 0
+        ? ' 若退税率降至 0%，单件利润将缩水至 ' + fmtRmb(r.netProfitRmb - r.taxRebateRmb) + '。'
+        : ' 当前费率结构稳健，可在下方热力图核对汇率波动区间。');
+    }
+    return { headline: headline, action: action };
+  }
+
   function renderKpisAndVerdict(r) {
     var d = state.input;
 
-    // Inline badges in left panel
     el.rebateAmountBadge.textContent = '退税 ' + fmtRmb(r.taxRebateRmb) + '/件';
+    el.valActualWeight.textContent = d.unitWeightKg.toFixed(2) + ' kg';
     el.valVolWeight.textContent = r.volumetricWeightKg.toFixed(2) + ' kg';
     el.valChargeWeight.textContent = r.chargeableWeightKg.toFixed(2) + ' kg';
-    el.valTotalCbm.textContent = r.totalCbm.toFixed(2) + ' CBM';
+    el.valTotalCbm.textContent = r.totalCbm.toFixed(2);
+
+    // Visual proportional weight bars
+    var maxW = Math.max(0.01, d.unitWeightKg, r.volumetricWeightKg);
+    el.barActualWeight.style.width = Math.max(6, (d.unitWeightKg / maxW) * 100).toFixed(1) + '%';
+    el.barVolWeight.style.width = Math.max(6, (r.volumetricWeightKg / maxW) * 100).toFixed(1) + '%';
+    el.barVolWeight.classList.toggle('is-trap', r.isVolumetricTrap);
+    el.volTrapTag.classList.toggle('hidden', !r.isVolumetricTrap);
 
     if (r.isVolumetricTrap) {
       el.volTrapAlert.classList.remove('hidden');
-      el.volTrapAlert.textContent =
-        '⚠️ 抛货预警：体积重(' + r.volumetricWeightKg.toFixed(2) + 'kg)是实重(' +
-        d.unitWeightKg.toFixed(2) + 'kg)的 ' + r.volumetricRatio.toFixed(1) +
-        ' 倍，物流按体积重计费会大幅吃掉利润！';
+      el.volTrapAlert.textContent = '体积重为实重 ' + r.volumetricRatio.toFixed(1) + ' 倍，物流按 ' + r.chargeableWeightKg.toFixed(2) + ' kg 计费';
     } else {
       el.volTrapAlert.classList.add('hidden');
     }
 
     el.valSuggestedInline.textContent = r.suggestedPriceImpossible
-      ? '费率过高无法反推'
-      : fmtForeign(r.suggestedPriceForeign, d.currency) + ' (' + fmtRmb(r.suggestedPriceRmb) + ')';
+      ? '无法反推'
+      : fmtForeign(r.suggestedPriceForeign, d.currency);
     el.valBreakEvenInline.textContent = r.breakEvenForeign === null
       ? '无法保本'
       : fmtForeign(r.breakEvenForeign, d.currency);
 
-    // KPI 1: Selling Price vs Break-even
-    el.kpiPriceMain.textContent = fmtForeign(d.sellingPriceForeign, d.currency);
-    el.kpiPriceSub.textContent =
-      '折合 ' + fmtRmb(r.revenueRmb) + ' · 保本底价 ' +
-      (r.breakEvenForeign !== null ? fmtForeign(r.breakEvenForeign, d.currency) : '无法保本');
-
-    // KPI 2: Net Profit & Margin
-    el.kpiProfitCard.classList.remove('is-healthy', 'is-warning', 'is-danger');
-    el.kpiProfitCard.classList.add('is-' + r.healthLevel);
+    // Focal Hero Profit Block
     el.kpiProfitMain.textContent = fmtRmb(r.netProfitRmb);
-    el.kpiProfitMain.className = 'kpi-value ' + (
-      r.healthLevel === 'healthy' ? 'text-emerald' :
-      r.healthLevel === 'warning' ? 'text-amber' : 'text-rose'
-    );
-    el.kpiProfitSub.textContent =
-      '净毛利率 ' + fmtPct(r.netMarginRate, 1) + ' · ' + fmtForeign(r.netProfitForeign, d.currency) + '/件';
+    el.kpiProfitMain.className = 'hero-number num is-' + r.healthLevel;
+    el.heroMarginBig.textContent = '净利率 ' + fmtPct(r.netMarginRate, 1);
+    el.kpiProfitSub.textContent = fmtForeign(r.netProfitForeign, d.currency) + ' / 件';
 
-    // KPI 3: Batch Profit & ROI
+    var badgeText = r.netProfitRmb < 0 ? '亏损' : (r.healthLevel === 'healthy' ? '毛利充足' : '利润偏薄');
+    el.verdictBadge.className = 'status-tag ' + r.healthLevel;
+    el.verdictBadge.textContent = badgeText;
+
+    var copy = buildSituationCopy(d, r);
+    el.verdictHeadline.textContent = copy.headline;
+    el.verdictAction.textContent = copy.action;
+
+    // Quiet Ledger Strip
+    el.kpiPriceMain.textContent = fmtForeign(d.sellingPriceForeign, d.currency);
+    el.kpiPriceSub.textContent = '折合 ' + fmtRmb(r.revenueRmb) + ' · 保本 ' +
+      (r.breakEvenForeign !== null ? fmtForeign(r.breakEvenForeign, d.currency) : '--');
+
     el.kpiBatchMain.textContent = fmtRmb(r.totalProfitRmb);
-    el.kpiBatchSub.textContent =
-      '整单 ' + d.quantity.toLocaleString('zh-CN') + ' 件 · 资金 ROI ' + fmtPct(r.roiRate, 1);
+    el.kpiBatchSub.textContent = d.quantity.toLocaleString('zh-CN') + ' 件 · ROI ' + fmtPct(r.roiRate, 1);
 
-    // KPI 4: Mode-specific highlight
     if (d.mode === 'b2b') {
-      el.kpiSpecialLabel.innerHTML =
-        '出口退税 / 征退税差 <button type="button" class="help-dot" data-glossary="vatDiff">?</button>';
-      el.kpiSpecialMain.textContent = fmtRmb(r.taxRebateRmb) + '/件';
-      el.kpiSpecialSub.textContent =
-        '整单退税 ' + fmtRmb(r.totalTaxRebateRmb) + ' · 税差成本 ' + fmtRmb(r.vatDiffCostRmb) + '/件';
+      el.kpiSpecialLabel.innerHTML = '出口退税 / 征退税差 <button type="button" class="help-dot" data-glossary="vatDiff">?</button>';
+      el.kpiSpecialMain.textContent = fmtRmb(r.taxRebateRmb) + ' / 件';
+      el.kpiSpecialSub.textContent = '整单 ' + fmtRmb(r.totalTaxRebateRmb) + ' · 税差 ' + fmtRmb(r.vatDiffCostRmb);
     } else {
-      el.kpiSpecialLabel.innerHTML =
-        '保本 ROAS / 保本广告率 <button type="button" class="help-dot" data-glossary="breakEvenRoas">?</button>';
-      el.kpiSpecialMain.textContent = r.breakEvenRoas !== null
-        ? r.breakEvenRoas.toFixed(2) + 'x'
-        : '已亏损';
-      el.kpiSpecialSub.textContent =
-        '广告费率上限 ' + fmtPct(r.breakEvenAcos, 1) + '（当前 ' + fmtPct(d.adCostRate, 1) + '）';
+      el.kpiSpecialLabel.innerHTML = '保本 ROAS / 广告上限 <button type="button" class="help-dot" data-glossary="breakEvenRoas">?</button>';
+      el.kpiSpecialMain.textContent = r.breakEvenRoas !== null ? r.breakEvenRoas.toFixed(2) + 'x' : '已亏损';
+      el.kpiSpecialSub.textContent = '广告上限 ' + fmtPct(r.breakEvenAcos, 1) + '（当前 ' + fmtPct(d.adCostRate, 1) + '）';
     }
 
-    // Plain-Chinese Verdict Card
-    var badgeLabel = r.healthLevel === 'healthy' ? '盈利健康'
-      : (r.healthLevel === 'warning' ? '利润偏薄' : (r.netProfitRmb < 0 ? '测算亏损' : '高危预警'));
-    el.verdictCard.className = 'verdict-card ' + r.healthLevel;
-    el.verdictBadge.className = 'verdict-badge ' + r.healthLevel;
-    el.verdictBadge.textContent = badgeLabel;
-    el.verdictHeadline.textContent = r.verdict.headline;
-    el.verdictBullets.innerHTML = (r.verdict.bullets || []).map(function (b) {
-      return '<li>' + escapeHtml(b) + '</li>';
-    }).join('');
-    el.verdictAction.textContent = '👉 决策建议：' + (r.verdict.actionTip || '');
+    if (el.balanceIndicator) {
+      el.balanceIndicator.textContent = r.waterfallBalanced ? '科目勾稽平衡 · 人民币单件折算' : '人民币单件折算';
+    }
   }
 
   function renderAuditTable(r) {
@@ -468,14 +490,14 @@
     var rows = [
       {
         name: '单件销售收入',
-        formula: fmtForeign(d.sellingPriceForeign, d.currency) + ' × 汇率 ' + d.fxRate,
+        formula: fmtForeign(d.sellingPriceForeign, d.currency) + ' × ' + d.fxRate,
         amt: r.revenueRmb,
         pct: 1,
         cls: ''
       },
       {
-        name: '(-) 含税采购成本',
-        formula: '供应商含税出厂价（增值税率 ' + fmtPct(d.vatRate, 0) + '）',
+        name: '含税采购成本',
+        formula: '含税出厂价（增值税 ' + fmtPct(d.vatRate, 0) + '）',
         amt: -d.purchasePriceRmb,
         pct: -d.purchasePriceRmb / rev,
         cls: ''
@@ -484,8 +506,8 @@
 
     if (r.taxRebateRmb > 0 || d.mode === 'b2b') {
       rows.push({
-        name: '(+) 出口退税补贴',
-        formula: '¥' + d.purchasePriceRmb + ' ÷ (1 + ' + fmtPct(d.vatRate, 0) + ') × 退税率 ' + fmtPct(d.rebateRate, 1),
+        name: '出口退税补贴',
+        formula: '¥' + d.purchasePriceRmb + ' ÷ (1+' + fmtPct(d.vatRate, 0) + ') × ' + fmtPct(d.rebateRate, 1),
         amt: r.taxRebateRmb,
         pct: r.taxRebateRmb / rev,
         cls: 'text-emerald'
@@ -494,27 +516,27 @@
 
     if (d.mode === 'b2b') {
       rows.push({
-        name: '(-) 国内集港与报关分摊',
-        formula: d.incoterm === 'EXW' ? 'EXW 术语由买方承担' : (fmtRmb(d.domesticFreightRmb) + ' ÷ ' + d.quantity + ' 件'),
+        name: '国内港杂与报关',
+        formula: d.incoterm === 'EXW' ? 'EXW 由买方承担' : (fmtRmb(d.domesticFreightRmb) + ' ÷ ' + d.quantity + ' 件'),
         amt: -r.domesticPerUnitRmb,
         pct: -r.domesticPerUnitRmb / rev,
         cls: ''
       });
       rows.push({
-        name: '(-) 国际头程运费',
+        name: '国际头程运费',
         formula: (d.incoterm === 'EXW' || d.incoterm === 'FOB')
-          ? d.incoterm + ' 术语由买方承担'
+          ? d.incoterm + ' 由买方承担'
           : (d.shippingMethod === 'sea_fcl'
-            ? '整柜 ' + fmtRmb(d.containerTotalFreightRmb) + ' ÷ ' + d.quantity + ' 件'
-            : '计费重 ' + r.chargeableWeightKg.toFixed(2) + 'kg × ¥' + d.intlFreightPerKgRmb + '/kg'),
+            ? fmtRmb(d.containerTotalFreightRmb) + ' ÷ ' + d.quantity + ' 件'
+            : r.chargeableWeightKg.toFixed(2) + ' kg × ¥' + d.intlFreightPerKgRmb),
         amt: -r.intlFreightPerUnitRmb,
         pct: -r.intlFreightPerUnitRmb / rev,
         cls: ''
       });
       if (r.insuranceRmb > 0 || d.incoterm === 'CIF' || d.incoterm === 'DDP') {
         rows.push({
-          name: '(-) 海运/运输保险费',
-          formula: '售价(¥) × 110% × 保险率 ' + fmtPct(d.insuranceRate, 2),
+          name: '运输保险费',
+          formula: '售价 × 110% × ' + fmtPct(d.insuranceRate, 2),
           amt: -r.insuranceRmb,
           pct: -r.insuranceRmb / rev,
           cls: ''
@@ -522,8 +544,8 @@
       }
       if (d.incoterm === 'DDP') {
         rows.push({
-          name: '(-) 目的国进口关税与清关派送',
-          formula: '关税 ' + fmtPct(d.destDutyRate, 1) + ' + 清关 ' + fmtRmb(r.destClearancePerUnitRmb) + '/件',
+          name: '目的国关税与清关',
+          formula: '关税 ' + fmtPct(d.destDutyRate, 1) + ' + 清关 ' + fmtRmb(r.destClearancePerUnitRmb),
           amt: -(r.dutyRmb + r.destClearancePerUnitRmb),
           pct: -(r.dutyRmb + r.destClearancePerUnitRmb) / rev,
           cls: ''
@@ -531,28 +553,28 @@
       }
     } else {
       rows.push({
-        name: '(-) 跨境头程运费',
-        formula: '计费重 ' + r.chargeableWeightKg.toFixed(2) + 'kg × ¥' + d.firstLegPerKgRmb + '/kg',
+        name: '跨境头程运费',
+        formula: r.chargeableWeightKg.toFixed(2) + ' kg × ¥' + d.firstLegPerKgRmb,
         amt: -r.firstLegPerUnitRmb,
         pct: -r.firstLegPerUnitRmb / rev,
         cls: ''
       });
       rows.push({
-        name: '(-) 尾程派送 / FBA 履约费',
-        formula: fmtForeign(d.lastMileFeeForeign, d.currency) + ' × 汇率 ' + d.fxRate,
+        name: '尾程履约费',
+        formula: fmtForeign(d.lastMileFeeForeign, d.currency) + ' × ' + d.fxRate,
         amt: -r.lastMilePerUnitRmb,
         pct: -r.lastMilePerUnitRmb / rev,
         cls: ''
       });
       rows.push({
-        name: '(-) 平台佣金 + 达人分润',
+        name: '平台与达人佣金',
         formula: '平台 ' + fmtPct(d.platformCommissionRate, 1) + ' + 达人 ' + fmtPct(d.creatorCommissionRate, 1),
         amt: -(r.platformCommissionRmb + r.creatorCommissionRmb),
         pct: -(r.platformCommissionRmb + r.creatorCommissionRmb) / rev,
         cls: ''
       });
       rows.push({
-        name: '(-) 广告投流 + 退货损耗',
+        name: '广告与退货损耗',
         formula: '广告 ' + fmtPct(d.adCostRate, 1) + ' + 退货 ' + fmtPct(d.returnLossRate, 1),
         amt: -(r.adCostRmb + r.returnLossRmb),
         pct: -(r.adCostRmb + r.returnLossRmb) / rev,
@@ -560,8 +582,8 @@
       });
       if (r.dutyRmb > 0) {
         rows.push({
-          name: '(-) 目的国进口关税估算',
-          formula: '售价(¥) × 关税率 ' + fmtPct(d.destDutyRate, 1),
+          name: '目的国关税估算',
+          formula: '售价 × ' + fmtPct(d.destDutyRate, 1),
           amt: -r.dutyRmb,
           pct: -r.dutyRmb / rev,
           cls: ''
@@ -570,16 +592,16 @@
     }
 
     rows.push({
-      name: '(-) 结汇与收款汇损',
-      formula: '售价(¥) × 汇损率 ' + fmtPct(d.fxLossRate, 2),
+      name: '结汇汇损',
+      formula: '售价 × ' + fmtPct(d.fxLossRate, 2),
       amt: -r.fxLossRmb,
       pct: -r.fxLossRmb / rev,
       cls: ''
     });
 
     rows.push({
-      name: '= 单件净利润（净毛利率）',
-      formula: '以上所有科目精确汇总（勾稽校验：' + (r.waterfallBalanced ? '平衡 ✓' : '核查') + '）',
+      name: '单件净利润',
+      formula: '全科目汇总',
       amt: r.netProfitRmb,
       pct: r.netMarginRate,
       cls: 'row-total ' + (r.netProfitRmb >= 0 ? 'text-emerald' : 'text-rose')
@@ -589,7 +611,7 @@
       return (
         '<tr class="' + row.cls + '">' +
           '<td>' + escapeHtml(row.name) + '</td>' +
-          '<td>' + escapeHtml(row.formula) + '</td>' +
+          '<td class="muted">' + escapeHtml(row.formula) + '</td>' +
           '<td class="num">' + fmtRmb(row.amt) + '</td>' +
           '<td class="num">' + fmtPct(row.pct, 1) + '</td>' +
         '</tr>'
@@ -601,18 +623,15 @@
     el.shippingTableBody.innerHTML = routes.map(function (rt) {
       var marginCls = rt.netMarginRate >= 0.18 ? 'text-emerald'
         : (rt.netMarginRate >= 0.08 ? 'text-amber' : 'text-rose');
-      var tagHtml = rt.recommendedTag
-        ? '<span class="mini-pill mini-pill-emerald">' + escapeHtml(rt.recommendedTag) + '</span>'
-        : '<span class="mini-pill">可选方案</span>';
       return (
         '<tr>' +
           '<td><strong>' + escapeHtml(rt.label) + '</strong></td>' +
-          '<td class="num">约 ' + rt.transitDays + ' 天</td>' +
+          '<td class="num">' + rt.transitDays + ' 天</td>' +
           '<td class="num">' + fmtRmb(rt.unitFreightRmb) + '</td>' +
           '<td class="num ' + marginCls + '"><strong>' + fmtRmb(rt.netProfitRmb) + '</strong></td>' +
           '<td class="num ' + marginCls + '"><strong>' + fmtPct(rt.netMarginRate, 1) + '</strong></td>' +
           '<td class="num">' + fmtRmb(rt.totalProfitRmb) + '</td>' +
-          '<td>' + tagHtml + '</td>' +
+          '<td class="muted">' + escapeHtml(rt.recommendedTag || '—') + '</td>' +
         '</tr>'
       );
     }).join('');
@@ -621,7 +640,7 @@
   function renderPkTable() {
     el.pkCountBadge.textContent = String(state.pkItems.length);
     if (state.pkItems.length === 0) {
-      el.pkTableBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#64748b;padding:24px;">暂无对比商品，请点击右上角「收录当前测算」加入对比。</td></tr>';
+      el.pkTableBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#8a8882;padding:24px;">暂无对比记录</td></tr>';
       return;
     }
 
@@ -632,24 +651,24 @@
       var modeLabel = item.mode === 'b2c' ? 'B2C · ' + (item.platform || '').toUpperCase() : 'B2B · ' + (item.incoterm || 'FOB');
       return (
         '<tr>' +
-          '<td><strong>' + escapeHtml(item.productName || item.name) + '</strong><br/><span class="mini-pill">' + escapeHtml(modeLabel) + '</span></td>' +
+          '<td><strong>' + escapeHtml(item.productName || item.name) + '</strong><br/><span class="muted">' + escapeHtml(modeLabel) + '</span></td>' +
           '<td class="num">' + fmtRmb(item.purchasePriceRmb) + '</td>' +
-          '<td class="num">' + Number(item.unitWeightKg).toFixed(2) + ' / <strong>' + res.chargeableWeightKg.toFixed(2) + 'kg</strong>' +
-            (res.isVolumetricTrap ? '<br/><span style="color:#d97706;font-size:11px;">⚠️ 抛货</span>' : '') + '</td>' +
+          '<td class="num">' + Number(item.unitWeightKg).toFixed(2) + ' / <strong>' + res.chargeableWeightKg.toFixed(2) + ' kg</strong>' +
+            (res.isVolumetricTrap ? '<br/><span class="alert-tag">抛货</span>' : '') + '</td>' +
           '<td class="num">' + fmtForeign(item.sellingPriceForeign, item.currency) + '</td>' +
           '<td class="num ' + profitCls + '"><strong>' + fmtRmb(res.netProfitRmb) + '</strong></td>' +
           '<td class="num ' + profitCls + '"><strong>' + fmtPct(res.netMarginRate, 1) + '</strong></td>' +
           '<td>' +
             '<select class="pk-status-select ' + status + '" data-pk-status-idx="' + idx + '">' +
-              '<option value="selected"' + (status === 'selected' ? ' selected' : '') + '>✅ 建议入选</option>' +
-              '<option value="watch"' + (status === 'watch' ? ' selected' : '') + '>🟡 需优化包装/谈价</option>' +
-              '<option value="rejected"' + (status === 'rejected' ? ' selected' : '') + '>❌ 暂不选它</option>' +
+              '<option value="selected"' + (status === 'selected' ? ' selected' : '') + '>入选</option>' +
+              '<option value="watch"' + (status === 'watch' ? ' selected' : '') + '>待优化</option>' +
+              '<option value="rejected"' + (status === 'rejected' ? ' selected' : '') + '>暂不选</option>' +
             '</select>' +
           '</td>' +
           '<td>' +
-            '<input type="text" class="pk-reason-input" data-pk-reason-idx="' + idx + '" value="' + escapeHtml(item.decisionReason || '') + '" placeholder="填写暂不选它或入选的原因..." />' +
+            '<input type="text" class="pk-reason-input" data-pk-reason-idx="' + idx + '" value="' + escapeHtml(item.decisionReason || '') + '" placeholder="记录取舍理由" />' +
           '</td>' +
-          '<td><button type="button" class="btn btn-ghost btn-sm" data-pk-remove-idx="' + idx + '" title="删除">✕</button></td>' +
+          '<td><button type="button" class="btn-text" data-pk-remove-idx="' + idx + '">移除</button></td>' +
         '</tr>'
       );
     }).join('');
@@ -659,9 +678,9 @@
     var emailsObj = window.MarginStudio.ExportTools.generateBusinessEmails(state.input, r);
     var keys = ['initialQuote', 'rebatePriceAdjust', 'priceNegotiation'];
     var fallbackTitles = {
-      initialQuote: '1. 首次正式英文报价邮件',
-      rebatePriceAdjust: '2. 退税退坡/调价说明函',
-      priceNegotiation: '3. 客户砍价底线防守回复'
+      initialQuote: '首次英文报价',
+      rebatePriceAdjust: '退税调整调价函',
+      priceNegotiation: '议价底线回复'
     };
 
     el.emailCardsContainer.innerHTML = keys.map(function (k) {
@@ -672,9 +691,9 @@
         '<div class="email-card">' +
           '<div class="email-card-head">' +
             '<span class="email-card-title">' + escapeHtml(item.title || fallbackTitles[k]) + '</span>' +
-            '<button type="button" class="btn btn-secondary btn-sm" data-copy-email="' + k + '">📋 复制</button>' +
+            '<button type="button" class="btn btn-quiet btn-sm" data-copy-email="' + k + '">复制</button>' +
           '</div>' +
-          (zhNote ? '<div class="email-zh-note">💬 中文大意：' + escapeHtml(zhNote) + '</div>' : '') +
+          (zhNote ? '<div class="email-zh-note">' + escapeHtml(zhNote) + '</div>' : '') +
           '<pre class="email-pre" id="emailPre_' + k + '">' + escapeHtml(fullText) + '</pre>' +
         '</div>'
       );
@@ -693,10 +712,8 @@
       renderAuditTable(r);
     } else if (state.activeTab === 'sensitivity') {
       var matInput = Object.assign({}, state.input, { rowDimension: state.heatmapDimension });
-      var matrix = Engine.buildSensitivityMatrix(matInput);
-      var tornado = Engine.buildTornadoSensitivity(state.input);
-      Charts.renderSensitivityHeatmap(el.chartHeatmap, matrix);
-      Charts.renderTornado(el.chartTornado, tornado);
+      Charts.renderSensitivityHeatmap(el.chartHeatmap, Engine.buildSensitivityMatrix(matInput));
+      Charts.renderTornado(el.chartTornado, Engine.buildTornadoSensitivity(state.input));
     } else if (state.activeTab === 'shipping') {
       var routes = Engine.compareShippingRoutes(state.input);
       Charts.renderShippingComparison(el.chartShipping, routes);
@@ -709,46 +726,28 @@
   }
 
   function recalcAndRender() {
-    var r = window.MarginStudio.CalcEngine.calculate(state.input);
-    state.calcResult = r;
-    renderKpisAndVerdict(r);
+    state.calcResult = window.MarginStudio.CalcEngine.calculate(state.input);
+    renderKpisAndVerdict(state.calcResult);
     renderActiveTabVisuals();
     el.pkCountBadge.textContent = String(state.pkItems.length);
   }
 
-  function openModal(modalEl) {
-    modalEl.classList.remove('hidden');
-  }
-
-  function closeModal(modalEl) {
-    modalEl.classList.add('hidden');
-  }
-
   function bindGlossaryTooltips() {
     var glossary = window.MarginStudio.Presets.GLOSSARY;
-
     function showGlossary(target) {
       var key = target.getAttribute('data-glossary');
       if (!key || !glossary[key]) return;
-      el.glossaryPopTitle.textContent = '大白话解释 · ' + key;
+      el.glossaryPopTitle.textContent = key;
       el.glossaryPopBody.textContent = glossary[key];
       el.glossaryPopover.classList.remove('hidden');
-
       var rect = target.getBoundingClientRect();
-      var popW = 290;
-      var left = Math.min(window.innerWidth - popW - 14, Math.max(12, rect.left - 20));
+      var left = Math.min(window.innerWidth - 294, Math.max(12, rect.left - 20));
       var top = rect.bottom + 8;
-      if (top + 110 > window.innerHeight) {
-        top = Math.max(12, rect.top - 96);
-      }
+      if (top + 110 > window.innerHeight) top = Math.max(12, rect.top - 96);
       el.glossaryPopover.style.left = left + 'px';
       el.glossaryPopover.style.top = top + 'px';
     }
-
-    function hideGlossary() {
-      el.glossaryPopover.classList.add('hidden');
-    }
-
+    function hideGlossary() { el.glossaryPopover.classList.add('hidden'); }
     document.addEventListener('mouseover', function (e) {
       var btn = e.target.closest('.help-dot');
       if (btn) showGlossary(btn);
@@ -758,17 +757,11 @@
     });
     document.addEventListener('click', function (e) {
       var btn = e.target.closest('.help-dot');
-      if (btn) {
-        e.preventDefault();
-        showGlossary(btn);
-      } else {
-        hideGlossary();
-      }
+      if (btn) { e.preventDefault(); showGlossary(btn); } else { hideGlossary(); }
     });
   }
 
   function bindEvents() {
-    // Mode switcher
     [el.btnModeB2B, el.btnModeB2C].forEach(function (btn) {
       btn.addEventListener('click', function () {
         var newMode = btn.getAttribute('data-mode');
@@ -780,31 +773,24 @@
       });
     });
 
-    // Preset selection
     el.presetCards.addEventListener('click', function (e) {
-      var card = e.target.closest('[data-preset-id]');
-      if (!card) return;
-      applyPreset(card.getAttribute('data-preset-id'));
-      showToast('已切换演示案例，所有数值均可自由修改');
+      var tab = e.target.closest('[data-preset-id]');
+      if (!tab) return;
+      applyPreset(tab.getAttribute('data-preset-id'));
     });
 
     el.btnResetPreset.addEventListener('click', function () {
       applyPreset(state.activePresetId);
-      showToast('已恢复当前案例默认参数');
+      showToast('已恢复默认参数');
     });
 
-    // Currency change auto-fills reference rate
     el.inputCurrency.addEventListener('change', function () {
-      var code = el.inputCurrency.value;
-      var info = window.MarginStudio.Presets.CURRENCY_INFO[code];
-      if (info) {
-        el.inputFxRate.value = info.defaultRate;
-      }
+      var info = window.MarginStudio.Presets.CURRENCY_INFO[el.inputCurrency.value];
+      if (info) el.inputFxRate.value = info.defaultRate;
       readStateFromForm();
       recalcAndRender();
     });
 
-    // Quick rebate chips
     el.rebateQuickChips.addEventListener('click', function (e) {
       var chip = e.target.closest('[data-rebate]');
       if (!chip) return;
@@ -813,16 +799,14 @@
       recalcAndRender();
     });
 
-    // Incoterms pills
     el.incotermPills.addEventListener('click', function (e) {
-      var opt = e.target.closest('[data-incoterm]');
-      if (!opt) return;
-      state.input.incoterm = opt.getAttribute('data-incoterm');
-      syncFormFromState();
+      var node = e.target.closest('[data-incoterm]');
+      if (!node) return;
+      state.input.incoterm = node.getAttribute('data-incoterm');
+      updateIncotermChainVisual(state.input.incoterm);
       recalcAndRender();
     });
 
-    // B2C platform preset pills
     el.platformPills.addEventListener('click', function (e) {
       var opt = e.target.closest('[data-platform]');
       if (!opt) return;
@@ -839,38 +823,28 @@
       }
       syncFormFromState();
       recalcAndRender();
-      showToast('已套用 ' + (defaults ? defaults.label : pf) + ' 参考费率');
     });
 
-    // Live inputs
-    var formPanel = document.querySelector('.panel-inputs');
+    var formPanel = document.querySelector('.sheet-inputs');
     formPanel.addEventListener('input', function (e) {
-      if (e.target.matches('input, select')) {
-        readStateFromForm();
-        recalcAndRender();
-      }
+      if (e.target.matches('input, select')) { readStateFromForm(); recalcAndRender(); }
     });
     formPanel.addEventListener('change', function (e) {
-      if (e.target.matches('select')) {
-        readStateFromForm();
-        recalcAndRender();
-      }
+      if (e.target.matches('select')) { readStateFromForm(); recalcAndRender(); }
     });
 
-    // Apply suggested price
     el.btnApplySuggested.addEventListener('click', function () {
       if (!state.calcResult || state.calcResult.suggestedPriceImpossible || state.calcResult.suggestedPriceForeign === null) {
-        showToast('当前费率合计过高，请先调低佣金/广告或目标毛利率');
+        showToast('当前费率合计过高，请先调低佣金或目标毛利率');
         return;
       }
       var price = Number(state.calcResult.suggestedPriceForeign.toFixed(2));
       state.input.sellingPriceForeign = price;
       el.inputSellingPrice.value = price;
       recalcAndRender();
-      showToast('已套用建议报价 ' + fmtForeign(price, state.input.currency));
+      showToast('已套用建议价 ' + fmtForeign(price, state.input.currency));
     });
 
-    // Tabs switching
     document.querySelector('.tabs-bar').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-tab]');
       if (!btn) return;
@@ -883,36 +857,32 @@
         p.classList.toggle('active', p.id === 'tab-' + tab);
       });
       renderActiveTabVisuals();
-      setTimeout(function () {
-        window.MarginStudio.Charts.resizeAll();
-      }, 30);
+      setTimeout(function () { window.MarginStudio.Charts.resizeAll(); }, 30);
     });
 
-    // Heatmap row dimension toggle
     el.heatmapDimGroup.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-dim]');
       if (!btn) return;
       state.heatmapDimension = btn.getAttribute('data-dim');
-      el.heatmapDimGroup.querySelectorAll('.seg-btn').forEach(function (b) {
+      el.heatmapDimGroup.querySelectorAll('.seg-chip').forEach(function (b) {
         b.classList.toggle('active', b === btn);
       });
       renderActiveTabVisuals();
     });
 
-    // Add to SKU PK list
     function addCurrentToPk() {
       var snapshot = Object.assign({}, state.input, {
         id: 'pk_' + Date.now(),
         decisionStatus: state.calcResult.netProfitRmb < 0 ? 'rejected'
           : (state.calcResult.netMarginRate >= 0.15 ? 'selected' : 'watch'),
         decisionReason: state.calcResult.netProfitRmb < 0
-          ? '测算亏损（' + fmtPct(state.calcResult.netMarginRate, 1) + '），建议优化包装/提价或放弃。'
-          : '模拟净利率 ' + fmtPct(state.calcResult.netMarginRate, 1) + '，单件净利 ' + fmtRmb(state.calcResult.netProfitRmb) + '。'
+          ? '测算亏损（' + fmtPct(state.calcResult.netMarginRate, 1) + '），建议优化包装或提价。'
+          : '净利率 ' + fmtPct(state.calcResult.netMarginRate, 1) + '，单件净利 ' + fmtRmb(state.calcResult.netProfitRmb) + '。'
       });
       state.pkItems.unshift(snapshot);
       savePkItems();
       renderPkTable();
-      showToast('已加入「选品 PK 对比表」，可随时编辑放弃/入选理由');
+      showToast('已加入选品 PK 对比');
     }
 
     el.btnAddToPk.addEventListener('click', addCurrentToPk);
@@ -924,7 +894,7 @@
       });
       savePkItems();
       renderPkTable();
-      showToast('已恢复默认 A/B 款抛货对比示例');
+      showToast('已恢复默认对照');
     });
 
     el.pkTableBody.addEventListener('change', function (e) {
@@ -953,71 +923,52 @@
     el.pkTableBody.addEventListener('click', function (e) {
       var del = e.target.closest('[data-pk-remove-idx]');
       if (del) {
-        var idx = parseInt(del.getAttribute('data-pk-remove-idx'), 10);
-        state.pkItems.splice(idx, 1);
+        state.pkItems.splice(parseInt(del.getAttribute('data-pk-remove-idx'), 10), 1);
         savePkItems();
         renderPkTable();
-        showToast('已从 PK 清单移除');
       }
     });
 
-    // Copy email buttons
     el.emailCardsContainer.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-copy-email]');
       if (!btn) return;
-      var key = btn.getAttribute('data-copy-email');
-      var pre = $('emailPre_' + key);
+      var pre = $('emailPre_' + btn.getAttribute('data-copy-email'));
       if (!pre) return;
-      var text = pre.textContent;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          showToast('英文邮件已复制到剪贴板');
-        }).catch(function () {
-          showToast('请手动选中文本框复制');
+        navigator.clipboard.writeText(pre.textContent).then(function () {
+          showToast('已复制到剪贴板');
         });
-      } else {
-        showToast('请手动选中文本框复制');
       }
     });
 
-    // Export Excel
     el.btnExportExcel.addEventListener('click', function () {
       window.MarginStudio.ExportTools.exportExcelWorkbook(state.input, state.calcResult, state.pkItems);
-      showToast('已触发测算底稿下载');
+      showToast('已导出测算底稿');
     });
 
-    // Quotation Modal
     function openQuotationModal() {
-      var html = window.MarginStudio.ExportTools.buildQuotationHtml(state.input, state.calcResult, {
+      el.quotationContent.innerHTML = window.MarginStudio.ExportTools.buildQuotationHtml(state.input, state.calcResult, {
         sellerName: 'Jinan Demo Export Co., Ltd.',
         validityDays: 15
       });
-      el.quotationContent.innerHTML = html;
-      openModal(el.quotationModal);
+      el.quotationModal.classList.remove('hidden');
     }
 
     el.btnOpenQuotation.addEventListener('click', openQuotationModal);
     el.btnOpenQuotation2.addEventListener('click', openQuotationModal);
-    el.btnPrintQuotation.addEventListener('click', function () {
-      window.print();
-    });
+    el.btnPrintQuotation.addEventListener('click', function () { window.print(); });
 
-    // Close modals
     document.addEventListener('click', function (e) {
       var closeBtn = e.target.closest('[data-close-modal]');
       if (closeBtn) {
-        var targetModal = $(closeBtn.getAttribute('data-close-modal'));
-        if (targetModal) closeModal(targetModal);
+        var m = $(closeBtn.getAttribute('data-close-modal'));
+        if (m) m.classList.add('hidden');
       }
-      if (e.target.classList.contains('modal-backdrop')) {
-        closeModal(e.target);
-      }
+      if (e.target.classList.contains('modal-backdrop')) e.target.classList.add('hidden');
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        closeModal(el.quotationModal);
-      }
+      if (e.key === 'Escape') el.quotationModal.classList.add('hidden');
     });
 
     window.addEventListener('resize', function () {
